@@ -19,7 +19,7 @@ def main():
     model = OthelloNet()
     load_model(model)
 
-    for iteration in range(10):
+    for iteration in range(100):
         print(f"\n=== Iteration {iteration} ===")
 
         data = self_play(model, iterations=100)

@@ -54,12 +54,14 @@ def backpropagate(node, value):
 
 
 def mcts_nn(root_board, model, iterations=200):
-
     root = Node(root_board)
-
-    policy, _ = predict(model, root_board)
     legal_moves = root_board.get_legal_moves()
 
+    # 合法手なし
+    if len(legal_moves) == 0:
+        return None, np.zeros(64, dtype=np.float32)
+
+    # root展開
     for move in legal_moves:
         new_board = root_board.copy()
         new_board.apply_move(move)
@@ -68,7 +70,7 @@ def mcts_nn(root_board, model, iterations=200):
             Node(new_board, parent=root, move=move)
         )
 
-    # search
+    # MCTS
     for _ in range(iterations):
         node = root
 
@@ -78,14 +80,23 @@ def mcts_nn(root_board, model, iterations=200):
         value = expand(node, model)
         backpropagate(node, value)
 
+    # visit count
     visit_counts = np.zeros(64, dtype=np.float32)
 
     for child in root.children:
         visit_counts[child.move] = child.visits
 
-    if visit_counts.sum() > 0:
-        visit_counts /= visit_counts.sum()
+    # 合法手だけで正規化
+    legal_sum = sum(visit_counts[m] for m in legal_moves)
 
-    best_move = np.argmax(visit_counts)
+    if legal_sum > 0:
+        for m in legal_moves:
+            visit_counts[m] /= legal_sum
+
+    # 合法手の中から選ぶ
+    best_move = max(
+        legal_moves,
+        key=lambda m: visit_counts[m]
+    )
 
     return best_move, visit_counts

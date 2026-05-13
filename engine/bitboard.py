@@ -175,6 +175,9 @@ class BitBoard:
         if player is None:
             player = self.current_player
         
+        if not self.is_legal_move(move, player):
+            raise ValueError("Illegal move")
+        
         move_bit = 1 << move
 
         flips = self.get_flips(move, player)
