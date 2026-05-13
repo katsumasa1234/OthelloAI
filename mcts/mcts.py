@@ -11,8 +11,11 @@ class Node:
         self.visits = 0
         self.value_sum = 0
         self.prior = prior
+        self.expanded = False
 
 def uct_score(node, c=1.4):
+    if node.visits == 0:
+        return float("inf")
     Q = node.value_sum / (node.visits + 1e-8)
     U = c * node.prior * math.sqrt(node.parent.visits) / (1 + node.visits)
     return Q + U
@@ -22,11 +25,31 @@ def select(node, c=1.4):
     return best
 
 def expand(node, model):
+    if node.board.is_game_over():
+        winner = node.board.get_winner()
+        if winner == 0:
+            return 0.0
+        return 1.0 if winner == node.board.current_player else -1.0
+
     policy, value = predict(model, node.board)
     if value is None:
         value = 0.0
+    
+    if node.expanded:
+        return value
+    node.expanded = True
 
     legal_moves = node.board.get_legal_moves()
+
+    masked_policy = np.zeros(64, dtype=np.float32)
+    for move in legal_moves:
+        masked_policy[move] = policy[0][move].item()
+    policy_sum = masked_policy.sum()
+    if policy_sum > 0:
+        masked_policy /= policy_sum
+    else:
+        for move in legal_moves:
+            masked_policy[move] = 1.0 / len(legal_moves)
 
     for move in legal_moves:
         prior = policy[0][move].item()
@@ -62,13 +85,20 @@ def mcts_nn(root_board, model, iterations=200):
         return None, np.zeros(64, dtype=np.float32)
 
     # root展開
+    policy, _ = predict(model, root_board)
     for move in legal_moves:
+        prior = policy[0][move].item()
+
         new_board = root_board.copy()
         new_board.apply_move(move)
 
         root.children.append(
-            Node(new_board, parent=root, move=move)
+            Node(new_board, parent=root, move=move, prior=prior)
         )
+    
+    noise = np.random.dirichlet([0.3] * len(root.children))
+    for child, n in zip(root.children, noise):
+        child.prior = 0.75 * child.prior + 0.25 * n
 
     # MCTS
     for _ in range(iterations):
@@ -94,9 +124,9 @@ def mcts_nn(root_board, model, iterations=200):
             visit_counts[m] /= legal_sum
 
     # 合法手の中から選ぶ
-    best_move = max(
-        legal_moves,
-        key=lambda m: visit_counts[m]
-    )
+    temperature = 1.0
+    probs = visit_counts ** (1 / temperature)
+    probs /= probs.sum()
+    best_move = np.random.choice(64, p=probs)
 
     return best_move, visit_counts

@@ -132,18 +132,73 @@ class BitBoard:
         return flips
 
 
+    def legal_l(self, player_bit, op_masked_bit, blank_bit, shift):
+        """左方向にシフトして合法手を探索"""
+
+        tmp = (player_bit << shift) & op_masked_bit
+        for _ in range(6):
+            tmp |= (tmp << shift) & op_masked_bit
+        legal_bit = (tmp << shift) & blank_bit
+        return legal_bit
+
+    def legal_r(self, player_bit, op_masked_bit, blank_bit, shift):
+        """右方向にシフトして合法手を探索"""
+
+        tmp = (player_bit >> shift) & op_masked_bit
+        for _ in range(6):
+            tmp |= (tmp >> shift) & op_masked_bit
+        legal_bit = (tmp >> shift) & blank_bit
+        return legal_bit
+
+    def get_op_masked_bit(self, opponent_bit):
+        """端と端がプログラム上つながるので、maskを設定"""
+
+        horizontal_mask = 0x7e7e7e7e7e7e7e7e
+        vertical_mask = 0x00ffffffffffff00
+        allside_mask = 0x007e7e7e7e7e7e00
+
+        op_horizontal_masked = opponent_bit & horizontal_mask
+        op_vertical_masked = opponent_bit & vertical_mask
+        op_allside_masked = opponent_bit & allside_mask
+        return op_horizontal_masked, op_vertical_masked, op_allside_masked
+
+    """
+    合法手の取得（ビットボード）
+    """
+    def get_legal_moves_bitboard(self, player=None):
+        if player is None:
+            player = self.current_player
+        
+        me = self.black if player == BLACK else self.white
+        opponent = self.white if player == BLACK else self.black
+        empty = ~(me | opponent) & 0xFFFFFFFFFFFFFFFF
+
+        op_h_masked, op_v_masked, op_all_masked = self.get_op_masked_bit(opponent)
+
+        legal_moves = self.legal_l(me, op_all_masked, empty, 9)
+        legal_moves |= self.legal_l(me, op_v_masked, empty, 8)
+        legal_moves |= self.legal_l(me, op_all_masked, empty, 7)
+        legal_moves |= self.legal_l(me, op_h_masked, empty, 1)
+        legal_moves |= self.legal_r(me, op_h_masked, empty, 1)
+        legal_moves |= self.legal_r(me, op_all_masked, empty, 7)
+        legal_moves |= self.legal_r(me, op_v_masked, empty, 8)
+        legal_moves |= self.legal_r(me, op_all_masked, empty, 9)
+
+        return legal_moves
+
     """
     合法手の取得
     """
     def get_legal_moves(self, player=None):
         moves = []
-
-        for i in range(64):
-            flips = self.get_flips(i, player)
-            if self.get_piece(i) == EMPTY and flips > 0:
-                moves.append(i)
-
+        moves_bit = self.get_legal_moves_bitboard(player)
+        while moves_bit:
+            lsb = moves_bit & -moves_bit
+            pos = lsb.bit_length() - 1
+            moves.append(pos)
+            moves_bit ^= lsb
         return moves
+
     
     """
     合法手か確認
